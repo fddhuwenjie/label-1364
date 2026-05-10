@@ -5,31 +5,42 @@ import Header from './components/Header'
 import Editor from './components/Editor'
 import Preview from './components/Preview'
 import StatusBar from './components/StatusBar'
+import TabBar, { useTabClose } from './components/TabBar'
+import WelcomePage from './components/WelcomePage'
 
 const App: React.FC = () => {
-  const { isDarkMode, viewMode } = useEditorStore()
+  const { isDarkMode, viewMode, tabs, activeTabId } = useEditorStore()
   
-  // 初始化 Electron 菜单监听
   useElectronMenu()
-  const [scrollRatio, setScrollRatio] = useState(0)
+  const [topLine, setTopLine] = useState(1)
 
-  // 处理编辑器滚动
-  const handleEditorScroll = useCallback((scrollTop: number, scrollHeight: number) => {
-    const ratio = scrollTop / Math.max(scrollHeight - window.innerHeight, 1)
-    setScrollRatio(Math.min(Math.max(ratio, 0), 1))
+  const handleCloseTab = useTabClose()
+
+  const handleEditorScroll = useCallback((lineNumber: number) => {
+    setTopLine(lineNumber)
   }, [])
+
+  const hasActiveTab = tabs.length > 0 && activeTabId !== null
 
   return (
     <div className={`app-container ${isDarkMode ? 'dark-mode' : 'light-mode'}`}>
       <Header />
       
+      {hasActiveTab && <TabBar onCloseTab={handleCloseTab} />}
+      
       <main className="app-main">
-        {(viewMode === 'split' || viewMode === 'editor') && (
-          <Editor onScroll={handleEditorScroll} />
-        )}
-        
-        {(viewMode === 'split' || viewMode === 'preview') && (
-          <Preview scrollRatio={scrollRatio} />
+        {hasActiveTab ? (
+          <>
+            {(viewMode === 'split' || viewMode === 'editor') && (
+              <Editor onScroll={handleEditorScroll} />
+            )}
+            
+            {(viewMode === 'split' || viewMode === 'preview') && (
+              <Preview topLine={topLine} />
+            )}
+          </>
+        ) : (
+          <WelcomePage />
         )}
       </main>
       

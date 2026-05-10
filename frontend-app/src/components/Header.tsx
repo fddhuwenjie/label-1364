@@ -13,62 +13,50 @@ import {
   ColumnWidthOutlined,
   DownOutlined,
 } from '@ant-design/icons'
-import { useEditorStore } from '../stores/editorStore'
+import { useEditorStore, createDefaultTab } from '../stores/editorStore'
 import { renderMarkdown } from '../utils/markdown'
 import { getFileName } from '../utils/path'
 import logger from '../utils/logger'
 
-// 检测是否在Electron环境中
 const isElectron = !!window.electronAPI
 
 const Header: React.FC = () => {
   const {
-    currentFile,
-    isModified,
+    activeTabId,
     isDarkMode,
     viewMode,
     toggleDarkMode,
-    setCurrentFile,
-    setIsModified,
+    addTab,
+    updateTabFile,
+    markTabSaved,
     setViewMode,
-    resetFile,
   } = useEditorStore()
 
-  // 新建文件
+  const activeTab = useEditorStore((s) =>
+    s.tabs.find((t) => t.id === s.activeTabId)
+  )
+
   const handleNew = () => {
     try {
-      if (isModified) {
-        if (!confirm('当前文件未保存，确定要新建吗？')) {
-          return
-        }
-      }
-      resetFile()
+      const tab = createDefaultTab()
+      addTab(tab)
       logger.info('新建文件')
     } catch (error) {
       logger.error('新建文件失败', error)
     }
   }
 
-  // 打开文件 - 使用Electron原生对话框
   const handleOpen = async () => {
     try {
-      if (isModified) {
-        if (!confirm('当前文件未保存，确定要打开其他文件吗？')) {
-          return
-        }
-      }
-      
       if (isElectron && window.electronAPI) {
-        // Electron环境：使用原生文件对话框
         const result = await window.electronAPI.openFile()
         if (result.success && result.path && result.content !== undefined) {
-          setCurrentFile({
+          const tab = createDefaultTab({
             name: result.name || getFileName(result.path),
             path: result.path,
             content: result.content,
-            lastModified: Date.now(),
           })
-          setIsModified(false)
+          addTab(tab)
           logger.info('打开文件成功', { path: result.path })
           message.success('文件打开成功')
         } else if (result.error) {
@@ -76,7 +64,6 @@ const Header: React.FC = () => {
           message.error(`打开文件失败: ${result.error}`)
         }
       } else {
-        // Web环境：提示不支持
         message.warning('请使用桌面应用打开本地文件')
       }
     } catch (error) {
@@ -85,31 +72,28 @@ const Header: React.FC = () => {
     }
   }
 
-  // 保存文件 - 使用Electron原生保存
   const handleSave = async () => {
+    if (!activeTab || !activeTabId) return
     try {
       if (isElectron && window.electronAPI) {
-        if (currentFile.path && currentFile.path !== currentFile.name) {
-          // 已有路径，直接覆盖保存
-          const result = await window.electronAPI.saveFileDirect(currentFile.path, currentFile.content)
+        if (activeTab.path && activeTab.path !== activeTab.name) {
+          const result = await window.electronAPI.saveFileDirect(activeTab.path, activeTab.content)
           if (result.success) {
-            setIsModified(false)
-            logger.info('文件保存成功', { path: currentFile.path })
+            markTabSaved(activeTabId)
+            logger.info('文件保存成功', { path: activeTab.path })
             message.success('文件已保存')
           } else {
             logger.error('保存文件失败', result.error)
             message.error(`保存失败: ${result.error}`)
           }
         } else {
-          // 没有路径，另存为
-          const result = await window.electronAPI.saveFile(currentFile.content, currentFile.name)
+          const result = await window.electronAPI.saveFile(activeTab.content, activeTab.name)
           if (result.success && result.path) {
-            setCurrentFile({
-              ...currentFile,
+            updateTabFile(activeTabId, {
               path: result.path,
               name: getFileName(result.path),
             })
-            setIsModified(false)
+            markTabSaved(activeTabId)
             logger.info('文件另存为成功', { path: result.path })
             message.success('文件已保存')
           } else if (result.error) {
@@ -126,18 +110,17 @@ const Header: React.FC = () => {
     }
   }
 
-  // 另存为
   const handleSaveAs = async () => {
+    if (!activeTab || !activeTabId) return
     try {
       if (isElectron && window.electronAPI) {
-        const result = await window.electronAPI.saveFile(currentFile.content, currentFile.name)
+        const result = await window.electronAPI.saveFile(activeTab.content, activeTab.name)
         if (result.success && result.path) {
-          setCurrentFile({
-            ...currentFile,
+          updateTabFile(activeTabId, {
             path: result.path,
             name: getFileName(result.path),
           })
-          setIsModified(false)
+          markTabSaved(activeTabId)
           logger.info('文件另存为成功', { path: result.path })
           message.success('文件已保存')
         } else if (result.error) {
@@ -153,13 +136,13 @@ const Header: React.FC = () => {
     }
   }
 
-  // 导出 HTML - 使用Electron原生保存
   const handleExportHTML = async () => {
+    if (!activeTab) return
     try {
-      const html = renderMarkdown(currentFile.content)
+      const html = renderMarkdown(activeTab.content)
       
       if (isElectron && window.electronAPI) {
-        const result = await window.electronAPI.exportHTML(html, currentFile.name)
+        const result = await window.electronAPI.exportHTML(html, activeTab.name)
         if (result.success) {
           logger.info('HTML导出成功', { path: result.path })
           message.success('HTML导出成功')
@@ -176,7 +159,6 @@ const Header: React.FC = () => {
     }
   }
 
-  // 文件菜单
   const fileMenuItems: MenuProps['items'] = [
     {
       key: 'new',
@@ -211,7 +193,6 @@ const Header: React.FC = () => {
     },
   ]
 
-  // 视图菜单
   const viewMenuItems: MenuProps['items'] = [
     {
       key: 'split',
@@ -260,11 +241,13 @@ const Header: React.FC = () => {
       </div>
 
       <div className="header-center">
-        <Badge dot={isModified} offset={[-4, 4]}>
-          <span className="file-name">
-            {currentFile.path ? currentFile.name : `${currentFile.name} (未保存)`}
-          </span>
-        </Badge>
+        {activeTab && (
+          <Badge dot={activeTab.isModified} offset={[-4, 4]}>
+            <span className="file-name">
+              {activeTab.path ? activeTab.name : `${activeTab.name} (未保存)`}
+            </span>
+          </Badge>
+        )}
       </div>
 
       <div className="header-right">
@@ -274,7 +257,8 @@ const Header: React.FC = () => {
             size="small"
             icon={<SaveOutlined />}
             onClick={handleSave}
-            style={{ color: isModified ? '#ff4d4f' : undefined }}
+            disabled={!activeTab}
+            style={{ color: activeTab?.isModified ? '#ff4d4f' : undefined }}
           />
         </Tooltip>
         

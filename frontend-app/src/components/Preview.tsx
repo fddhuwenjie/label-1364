@@ -4,33 +4,53 @@ import { renderMarkdown } from '../utils/markdown'
 import logger from '../utils/logger'
 
 interface PreviewProps {
-  scrollRatio?: number
+  topLine?: number
 }
 
-const Preview: React.FC<PreviewProps> = React.memo(({ scrollRatio }) => {
-  const { currentFile, syncScroll } = useEditorStore()
+const Preview: React.FC<PreviewProps> = React.memo(({ topLine }) => {
+  const activeTab = useEditorStore((s) =>
+    s.tabs.find((t) => t.id === s.activeTabId)
+  )
+  const { syncScroll } = useEditorStore()
   const containerRef = useRef<HTMLDivElement>(null)
 
-  // 渲染 Markdown - 使用 useMemo 优化性能
   const html = useMemo(() => {
+    if (!activeTab) return ''
     try {
-      return renderMarkdown(currentFile.content)
+      return renderMarkdown(activeTab.content)
     } catch (error) {
       logger.error('Markdown 渲染失败', error)
       return '<p style="color: red;">渲染失败，请检查 Markdown 语法</p>'
     }
-  }, [currentFile.content])
+  }, [activeTab?.content])
 
-  // 同步滚动
   useEffect(() => {
-    if (syncScroll && scrollRatio !== undefined && containerRef.current) {
-      const container = containerRef.current
-      const maxScroll = container.scrollHeight - container.clientHeight
-      container.scrollTop = maxScroll * scrollRatio
-    }
-  }, [scrollRatio, syncScroll])
+    if (!syncScroll || topLine === undefined || !containerRef.current) return
+    const container = containerRef.current
+    const allElements = container.querySelectorAll('[data-source-line]')
+    if (allElements.length === 0) return
 
-  // KaTeX 渲染
+    let bestMatch: Element | null = null
+    let bestLine = Infinity
+    for (let i = 0; i < allElements.length; i++) {
+      const el = allElements[i]
+      const line = parseInt(el.getAttribute('data-source-line') || '0', 10)
+      if (line <= topLine && line > 0) {
+        if (bestMatch === null || line > bestLine) {
+          bestMatch = el
+          bestLine = line
+        }
+      }
+    }
+    if (bestLine === Infinity) {
+      bestMatch = allElements[0]
+    }
+
+    if (bestMatch) {
+      (bestMatch as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [topLine, syncScroll])
+
   const renderKatex = useCallback(async () => {
     if (!containerRef.current) return
     
@@ -53,9 +73,7 @@ const Preview: React.FC<PreviewProps> = React.memo(({ scrollRatio }) => {
         }
       }
       
-      // 渲染行内公式
       containerRef.current.querySelectorAll('.katex-inline').forEach(el => renderElement(el, false))
-      // 渲染块级公式
       containerRef.current.querySelectorAll('.katex-display').forEach(el => renderElement(el, true))
       
       logger.debug('KaTeX 渲染完成')
@@ -64,7 +82,6 @@ const Preview: React.FC<PreviewProps> = React.memo(({ scrollRatio }) => {
     }
   }, [])
 
-  // Mermaid 渲染
   const renderMermaid = useCallback(async () => {
     if (!containerRef.current) return
     
@@ -107,6 +124,8 @@ const Preview: React.FC<PreviewProps> = React.memo(({ scrollRatio }) => {
   useEffect(() => {
     renderMermaid()
   }, [html, renderMermaid])
+
+  if (!activeTab) return null
 
   return (
     <div className="preview-pane">

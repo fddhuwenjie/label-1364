@@ -746,6 +746,154 @@ a:focus-visible {
 }
 
 /* ================================
+   Tab Bar
+   ================================ */
+.tab-bar-container {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  -webkit-app-region: no-drag;
+}
+
+.tab-bar-container .editor-tabs {
+  height: 38px;
+}
+
+.tab-bar-container .editor-tabs .ant-tabs-nav {
+  margin: 0;
+  height: 38px;
+  padding: 0 var(--space-2);
+}
+
+.tab-bar-container .editor-tabs .ant-tabs-tab {
+  height: 30px;
+  line-height: 30px;
+  padding: 0 var(--space-3);
+  margin: 4px 2px 0 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  transition: all var(--transition-fast);
+  gap: 6px;
+}
+
+.tab-bar-container .editor-tabs .ant-tabs-tab:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.tab-bar-container .editor-tabs .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--text-primary);
+}
+
+.tab-bar-container .editor-tabs .ant-tabs-tab-active {
+  background: var(--bg-primary);
+  border-color: var(--border-default);
+}
+
+.tab-bar-container .editor-tabs .ant-tabs-tab-remove {
+  margin-left: 4px;
+  margin-right: -4px;
+  width: 16px;
+  height: 16px;
+  font-size: 10px;
+  color: var(--text-tertiary);
+  transition: all var(--transition-fast);
+}
+
+.tab-bar-container .editor-tabs .ant-tabs-tab-remove:hover {
+  color: var(--accent-red);
+  background: var(--bg-hover);
+}
+
+.tab-bar-container .editor-tabs .ant-tabs-ink-bar {
+  height: 2px;
+  background: var(--brand-primary);
+}
+
+/* ================================
+   Welcome Page
+   ================================ */
+.welcome-page {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-primary);
+}
+
+.welcome-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-5);
+  animation: slideUp var(--transition-slow);
+}
+
+.welcome-logo {
+  width: 80px;
+  height: 80px;
+  background: var(--brand-gradient);
+  border-radius: var(--radius-xl);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: 700;
+  font-size: 36px;
+  box-shadow: 0 8px 32px rgba(99, 102, 241, 0.3);
+}
+
+.welcome-title {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.welcome-subtitle {
+  font-size: 14px;
+  color: var(--text-tertiary);
+  text-align: center;
+  max-width: 360px;
+}
+
+.welcome-actions {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.welcome-shortcuts {
+  display: flex;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+
+.shortcut-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.shortcut-item kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-family: inherit;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+
+/* ================================
    Responsive Adjustments
    ================================ */
 @media (max-width: 768px) {
