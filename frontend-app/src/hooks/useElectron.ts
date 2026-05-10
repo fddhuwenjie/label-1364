@@ -7,7 +7,6 @@ export const isElectron = !!window.electronAPI
 
 export function useElectronMenu() {
   const {
-    currentFile,
     setCurrentFile,
     setIsModified,
     setViewMode,
@@ -27,6 +26,7 @@ export function useElectronMenu() {
 
     // 保存文件（Cmd/Ctrl+S）
     api.onMenuSave(async () => {
+      const { currentFile } = useEditorStore.getState()
       if (currentFile.path && currentFile.path !== currentFile.name) {
         // 已有路径，直接覆盖保存到当前文件
         const result = await api.saveFileDirect(currentFile.path, currentFile.content)
@@ -49,6 +49,7 @@ export function useElectronMenu() {
 
     // 另存为（Cmd/Ctrl+Shift+S）
     api.onMenuSaveAs(async () => {
+      const { currentFile } = useEditorStore.getState()
       const result = await api.saveFile(currentFile.content, currentFile.name)
       if (result.success && result.path) {
         setCurrentFile({
@@ -62,6 +63,7 @@ export function useElectronMenu() {
 
     // 导出 HTML
     api.onMenuExportHTML(async () => {
+      const { currentFile } = useEditorStore.getState()
       const html = renderMarkdown(currentFile.content)
       await api.exportHTML(html, currentFile.name)
     })
@@ -96,5 +98,5 @@ export function useElectronMenu() {
       api.removeAllListeners('menu-toggle-theme')
       api.removeAllListeners('file-opened')
     }
-  }, [currentFile, setCurrentFile, setIsModified, setViewMode, toggleDarkMode, resetFile])
+  }, [setCurrentFile, setIsModified, setViewMode, toggleDarkMode, resetFile])
 }
