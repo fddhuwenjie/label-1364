@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useEditorStore } from '../stores/editorStore'
+import { useEditorStore, createDefaultTab } from '../stores/editorStore'
 import { renderMarkdown } from '../utils/markdown'
 import { getFileName } from '../utils/path'
 
@@ -7,12 +7,9 @@ export const isElectron = !!window.electronAPI
 
 export function useElectronMenu() {
   const {
-    currentFile,
-    setCurrentFile,
-    setIsModified,
+    addTab,
     setViewMode,
     toggleDarkMode,
-    resetFile,
   } = useEditorStore()
 
   useEffect(() => {
@@ -20,71 +17,73 @@ export function useElectronMenu() {
 
     const api = window.electronAPI
 
-    // 新建文件
     api.onMenuNew(() => {
-      resetFile()
+      const tab = createDefaultTab()
+      addTab(tab)
     })
 
-    // 保存文件（Cmd/Ctrl+S）
     api.onMenuSave(async () => {
-      if (currentFile.path && currentFile.path !== currentFile.name) {
-        // 已有路径，直接覆盖保存到当前文件
-        const result = await api.saveFileDirect(currentFile.path, currentFile.content)
+      const state = useEditorStore.getState()
+      const currentActiveTabId = state.activeTabId
+      if (!currentActiveTabId) return
+      const currentTab = state.tabs.find((t) => t.id === currentActiveTabId)
+      if (!currentTab) return
+      if (currentTab.path && currentTab.path !== currentTab.name) {
+        const result = await api.saveFileDirect(currentTab.path, currentTab.content)
         if (result.success) {
-          setIsModified(false)
+          state.markTabSaved(currentActiveTabId)
         }
       } else {
-        // 没有路径，弹出另存为对话框
-        const result = await api.saveFile(currentFile.content, currentFile.name)
+        const result = await api.saveFile(currentTab.content, currentTab.name)
         if (result.success && result.path) {
-          setCurrentFile({
-            ...currentFile,
+          state.updateTabFile(currentActiveTabId, {
             path: result.path,
             name: getFileName(result.path),
           })
-          setIsModified(false)
+          state.markTabSaved(currentActiveTabId)
         }
       }
     })
 
-    // 另存为（Cmd/Ctrl+Shift+S）
     api.onMenuSaveAs(async () => {
-      const result = await api.saveFile(currentFile.content, currentFile.name)
+      const state = useEditorStore.getState()
+      const currentActiveTabId = state.activeTabId
+      if (!currentActiveTabId) return
+      const currentTab = state.tabs.find((t) => t.id === currentActiveTabId)
+      if (!currentTab) return
+      const result = await api.saveFile(currentTab.content, currentTab.name)
       if (result.success && result.path) {
-        setCurrentFile({
-          ...currentFile,
+        state.updateTabFile(currentActiveTabId, {
           path: result.path,
           name: getFileName(result.path),
         })
-        setIsModified(false)
+        state.markTabSaved(currentActiveTabId)
       }
     })
 
-    // 导出 HTML
     api.onMenuExportHTML(async () => {
-      const html = renderMarkdown(currentFile.content)
-      await api.exportHTML(html, currentFile.name)
+      const state = useEditorStore.getState()
+      const currentTab = state.tabs.find((t) => t.id === state.activeTabId)
+      if (!currentTab) return
+      const html = renderMarkdown(currentTab.content)
+      await api.exportHTML(html, currentTab.name)
     })
 
-    // 切换视图
     api.onMenuView((mode) => {
       setViewMode(mode)
     })
 
-    // 切换主题
     api.onMenuToggleTheme(() => {
       toggleDarkMode()
     })
 
-    // 文件打开（从菜单栏打开）
     api.onFileOpened((data) => {
-      setCurrentFile({
+      const tab = createDefaultTab({
         name: getFileName(data.path),
         path: data.path,
         content: data.content,
-        lastModified: Date.now(),
       })
-      setIsModified(false)
+      addTab(tab)
     })
 
     return () => {
@@ -96,5 +95,5 @@ export function useElectronMenu() {
       api.removeAllListeners('menu-toggle-theme')
       api.removeAllListeners('file-opened')
     }
-  }, [currentFile, setCurrentFile, setIsModified, setViewMode, toggleDarkMode, resetFile])
+  }, [addTab, setViewMode, toggleDarkMode])
 }

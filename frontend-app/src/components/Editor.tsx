@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useMemo, useRef, useEffect } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
@@ -7,31 +7,36 @@ import { useEditorStore } from '../stores/editorStore'
 import logger from '../utils/logger'
 
 interface EditorProps {
-  onScroll?: (scrollTop: number, scrollHeight: number) => void
+  onScroll?: (lineNumber: number) => void
 }
 
 const Editor: React.FC<EditorProps> = React.memo(({ onScroll }) => {
   const {
-    currentFile,
+    activeTabId,
     isDarkMode,
     fontSize,
     showLineNumbers,
-    setContent,
+    updateTabContent,
   } = useEditorStore()
 
-  // 处理内容变化
+  const activeTab = useEditorStore((s) =>
+    s.tabs.find((t) => t.id === s.activeTabId)
+  )
+
+  const editorRef = useRef<EditorView | null>(null)
+
   const handleChange = useCallback(
     (value: string) => {
+      if (!activeTabId) return
       try {
-        setContent(value)
+        updateTabContent(activeTabId, value)
       } catch (error) {
         logger.error('编辑器内容更新失败', error)
       }
     },
-    [setContent]
+    [activeTabId, updateTabContent]
   )
 
-  // 自定义主题 - 精致的编辑器样式
   const theme = useMemo(
     () =>
       EditorView.theme({
@@ -79,7 +84,6 @@ const Editor: React.FC<EditorProps> = React.memo(({ onScroll }) => {
           backgroundColor: isDarkMode ? 'rgba(99, 102, 241, 0.3)' : 'rgba(99, 102, 241, 0.2)',
           outline: 'none',
         },
-        // Markdown 语法高亮 - 更柔和的配色
         '.cm-header': {
           color: isDarkMode ? '#818cf8' : '#6366f1',
           fontWeight: '600',
@@ -127,21 +131,22 @@ const Editor: React.FC<EditorProps> = React.memo(({ onScroll }) => {
     [isDarkMode, fontSize]
   )
 
-  // 滚动处理
   const scrollHandler = useMemo(
     () =>
       EditorView.domEventHandlers({
-        scroll: (event) => {
+        scroll: (_event, view) => {
           if (onScroll) {
-            const target = event.target as HTMLElement
-            onScroll(target.scrollTop, target.scrollHeight)
+            const block = view.lineBlockAtHeight(
+              view.scrollDOM.getBoundingClientRect().top + view.defaultLineHeight
+            )
+            const line = view.state.doc.lineAt(block.from)
+            onScroll(line.number)
           }
         },
       }),
     [onScroll]
   )
 
-  // 编辑器扩展
   const extensions = useMemo(
     () => [
       markdown({ base: markdownLanguage, codeLanguages: languages }),
@@ -152,14 +157,32 @@ const Editor: React.FC<EditorProps> = React.memo(({ onScroll }) => {
     [theme, scrollHandler]
   )
 
+  useEffect(() => {
+    if (editorRef.current && activeTab) {
+      const view = editorRef.current
+      const targetScrollTop = activeTab.scrollTop
+      if (Math.abs(view.scrollDOM.scrollTop - targetScrollTop) > 5) {
+        view.scrollDOM.scrollTop = targetScrollTop
+      }
+    }
+  }, [activeTabId])
+
+  const handleCreateEditor = useCallback((view: EditorView) => {
+    editorRef.current = view
+  }, [])
+
+  if (!activeTab) return null
+
   return (
     <div className="editor-pane">
       <div className="pane-header">编辑器</div>
       <div className="pane-content">
         <CodeMirror
-          value={currentFile.content}
+          key={activeTabId}
+          value={activeTab.content}
           onChange={handleChange}
           extensions={extensions}
+          onCreateEditor={handleCreateEditor}
           basicSetup={{
             lineNumbers: showLineNumbers,
             highlightActiveLineGutter: true,

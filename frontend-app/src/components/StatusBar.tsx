@@ -3,9 +3,17 @@ import { useEditorStore } from '../stores/editorStore'
 import { getTextStats } from '../utils/markdown'
 
 const StatusBar: React.FC = () => {
-  const { currentFile, isModified, viewMode, syncScroll } = useEditorStore()
+  const activeTab = useEditorStore((s) =>
+    s.tabs.find((t) => t.id === s.activeTabId)
+  )
+  const { viewMode, syncScroll } = useEditorStore()
 
-  const stats = useMemo(() => getTextStats(currentFile.content), [currentFile.content])
+  const stats = useMemo(() => {
+    if (!activeTab) return { chars: 0, lines: 0, readingTime: 0 }
+    return getTextStats(activeTab.content)
+  }, [activeTab?.content])
+
+  const isModified = activeTab?.isModified ?? false
 
   return (
     <footer className="status-bar">

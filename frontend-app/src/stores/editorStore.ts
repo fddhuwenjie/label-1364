@@ -1,39 +1,34 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { TabInfo } from '../types/tab'
 
-export interface FileInfo {
-  name: string
-  path: string | null
-  content: string
-  lastModified: number
-}
+type ViewMode = 'split' | 'preview' | 'editor'
 
 interface EditorState {
-  // 当前文件
-  currentFile: FileInfo
-  // 是否已修改
-  isModified: boolean
-  // 主题模式
+  tabs: TabInfo[]
+  activeTabId: string | null
   isDarkMode: boolean
-  // 字体大小
   fontSize: number
-  // 显示行号
   showLineNumbers: boolean
-  // 同步滚动
   syncScroll: boolean
-  // 预览模式: 'split' | 'preview' | 'editor'
-  viewMode: 'split' | 'preview' | 'editor'
+  viewMode: ViewMode
 
-  // Actions
-  setContent: (content: string) => void
-  setCurrentFile: (file: FileInfo) => void
-  setIsModified: (modified: boolean) => void
+  getActiveTab: () => TabInfo | undefined
+
+  addTab: (tab: TabInfo) => void
+  closeTab: (tabId: string) => TabInfo | undefined
+  setActiveTab: (tabId: string) => void
+  updateTabContent: (tabId: string, content: string) => void
+  updateTabScroll: (tabId: string, scrollTop: number, scrollHeight: number) => void
+  updateTabFile: (tabId: string, data: { name?: string; path?: string | null; content?: string; lastModified?: number }) => void
+  markTabSaved: (tabId: string) => void
+  reorderTabs: (oldIndex: number, newIndex: number) => void
+
   toggleDarkMode: () => void
   setFontSize: (size: number) => void
   setShowLineNumbers: (show: boolean) => void
   setSyncScroll: (sync: boolean) => void
-  setViewMode: (mode: 'split' | 'preview' | 'editor') => void
-  resetFile: () => void
+  setViewMode: (mode: ViewMode) => void
 }
 
 const DEFAULT_CONTENT = `# 欢迎使用 MarkFlow
@@ -95,37 +90,111 @@ $
 开始编写你的 Markdown 文档吧！ 🚀
 `
 
-const DEFAULT_FILE: FileInfo = {
-  name: 'untitled.md',
-  path: null,
-  content: DEFAULT_CONTENT,
-  lastModified: Date.now(),
+export function createDefaultTab(overrides?: Partial<Omit<TabInfo, 'id'>>): TabInfo {
+  return {
+    id: crypto.randomUUID(),
+    name: 'untitled.md',
+    path: null,
+    content: DEFAULT_CONTENT,
+    lastModified: Date.now(),
+    isModified: false,
+    scrollTop: 0,
+    scrollHeight: 0,
+    ...overrides,
+  }
 }
 
 export const useEditorStore = create<EditorState>()(
   persist(
-    (set) => ({
-      currentFile: DEFAULT_FILE,
-      isModified: false,
+    (set, get) => ({
+      tabs: [],
+      activeTabId: null,
       isDarkMode: false,
       fontSize: 15,
       showLineNumbers: true,
       syncScroll: true,
       viewMode: 'split',
 
-      setContent: (content: string) => {
+      getActiveTab: () => {
+        const { tabs, activeTabId } = get()
+        return tabs.find((t) => t.id === activeTabId)
+      },
+
+      addTab: (tab: TabInfo) => {
+        const { tabs } = get()
+        const existing = tabs.find((t) => t.path && t.path === tab.path)
+        if (existing) {
+          set({ activeTabId: existing.id })
+          return
+        }
+        set({ tabs: [...tabs, tab], activeTabId: tab.id })
+      },
+
+      closeTab: (tabId: string) => {
+        const { tabs, activeTabId } = get()
+        const index = tabs.findIndex((t) => t.id === tabId)
+        if (index === -1) return undefined
+
+        const closedTab = tabs[index]
+        const newTabs = tabs.filter((t) => t.id !== tabId)
+
+        let newActiveTabId = activeTabId
+        if (activeTabId === tabId) {
+          if (newTabs.length > 0) {
+            const nextIndex = Math.min(index, newTabs.length - 1)
+            newActiveTabId = newTabs[nextIndex].id
+          } else {
+            newActiveTabId = null
+          }
+        }
+
+        set({ tabs: newTabs, activeTabId: newActiveTabId })
+        return closedTab
+      },
+
+      setActiveTab: (tabId: string) => {
+        set({ activeTabId: tabId })
+      },
+
+      updateTabContent: (tabId: string, content: string) => {
         set((state) => ({
-          currentFile: { ...state.currentFile, content },
-          isModified: true,
+          tabs: state.tabs.map((t) =>
+            t.id === tabId ? { ...t, content, isModified: true } : t
+          ),
         }))
       },
 
-      setCurrentFile: (file: FileInfo) => {
-        set({ currentFile: file, isModified: false })
+      updateTabScroll: (tabId: string, scrollTop: number, scrollHeight: number) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === tabId ? { ...t, scrollTop, scrollHeight } : t
+          ),
+        }))
       },
 
-      setIsModified: (modified: boolean) => {
-        set({ isModified: modified })
+      updateTabFile: (tabId: string, data: { name?: string; path?: string | null; content?: string; lastModified?: number }) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === tabId ? { ...t, ...data } : t
+          ),
+        }))
+      },
+
+      markTabSaved: (tabId: string) => {
+        set((state) => ({
+          tabs: state.tabs.map((t) =>
+            t.id === tabId ? { ...t, isModified: false } : t
+          ),
+        }))
+      },
+
+      reorderTabs: (oldIndex: number, newIndex: number) => {
+        set((state) => {
+          const newTabs = [...state.tabs]
+          const [moved] = newTabs.splice(oldIndex, 1)
+          newTabs.splice(newIndex, 0, moved)
+          return { tabs: newTabs }
+        })
       },
 
       toggleDarkMode: () => {
@@ -144,12 +213,8 @@ export const useEditorStore = create<EditorState>()(
         set({ syncScroll: sync })
       },
 
-      setViewMode: (mode: 'split' | 'preview' | 'editor') => {
+      setViewMode: (mode: ViewMode) => {
         set({ viewMode: mode })
-      },
-
-      resetFile: () => {
-        set({ currentFile: DEFAULT_FILE, isModified: false })
       },
     }),
     {
