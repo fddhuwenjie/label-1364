@@ -4,10 +4,10 @@ import { renderMarkdown } from '../utils/markdown'
 import logger from '../utils/logger'
 
 interface PreviewProps {
-  scrollRatio?: number
+  firstVisibleLine?: number
 }
 
-const Preview: React.FC<PreviewProps> = React.memo(({ scrollRatio }) => {
+const Preview: React.FC<PreviewProps> = React.memo(({ firstVisibleLine = 1 }) => {
   const { currentFile, syncScroll } = useEditorStore()
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -21,14 +21,32 @@ const Preview: React.FC<PreviewProps> = React.memo(({ scrollRatio }) => {
     }
   }, [currentFile.content])
 
-  // 同步滚动
-  useEffect(() => {
-    if (syncScroll && scrollRatio !== undefined && containerRef.current) {
-      const container = containerRef.current
-      const maxScroll = container.scrollHeight - container.clientHeight
-      container.scrollTop = maxScroll * scrollRatio
+  // 根据行号找到对应的 DOM 元素
+  const findElementByLine = useCallback((lineNumber: number): Element | null => {
+    if (!containerRef.current) return null
+
+    // 首先尝试精确匹配
+    let target = containerRef.current.querySelector(`[data-source-line="${lineNumber}"]`)
+    if (target) return target
+
+    // 如果精确匹配不到，向前查找最近的元素
+    for (let line = lineNumber - 1; line >= 1; line--) {
+      target = containerRef.current.querySelector(`[data-source-line="${line}"]`)
+      if (target) return target
     }
-  }, [scrollRatio, syncScroll])
+
+    return null
+  }, [])
+
+  // 同步滚动 - 基于行号的精确同步
+  useEffect(() => {
+    if (syncScroll && containerRef.current) {
+      const targetElement = findElementByLine(firstVisibleLine)
+      if (targetElement) {
+        targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
+    }
+  }, [firstVisibleLine, syncScroll, findElementByLine])
 
   // KaTeX 渲染
   const renderKatex = useCallback(async () => {

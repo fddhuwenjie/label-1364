@@ -7,7 +7,7 @@ import { useEditorStore } from '../stores/editorStore'
 import logger from '../utils/logger'
 
 interface EditorProps {
-  onScroll?: (scrollTop: number, scrollHeight: number) => void
+  onScroll?: (firstVisibleLine: number) => void
 }
 
 const Editor: React.FC<EditorProps> = React.memo(({ onScroll }) => {
@@ -131,10 +131,14 @@ const Editor: React.FC<EditorProps> = React.memo(({ onScroll }) => {
   const scrollHandler = useMemo(
     () =>
       EditorView.domEventHandlers({
-        scroll: (event) => {
-          if (onScroll) {
-            const target = event.target as HTMLElement
-            onScroll(target.scrollTop, target.scrollHeight)
+        scroll: (_event, view) => {
+          if (onScroll && view) {
+            const viewport = view.viewport
+            const pos = view.posAtCoords({ x: 0, y: viewport.top })
+            if (pos !== null) {
+              const line = view.state.doc.lineAt(pos)
+              onScroll(line.number)
+            }
           }
         },
       }),

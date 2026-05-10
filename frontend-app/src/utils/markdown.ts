@@ -21,17 +21,62 @@ const md = new MarkdownIt({
   },
 })
 
-// Mermaid 支持 - 检测 mermaid 代码块
+// 为块级元素添加 data-source-line 属性的工具函数
+function addSourceLineAttr(renderer: typeof md.renderer, ruleName: string) {
+  const defaultRenderer = renderer.rules[ruleName]
+  renderer.rules[ruleName] = (tokens, idx, options, env, self) => {
+    const token = tokens[idx]
+    if (token.map) {
+      const lineNumber = token.map[0] + 1
+      const existingAttrIndex = token.attrIndex('data-source-line')
+      if (existingAttrIndex < 0) {
+        token.attrPush(['data-source-line', String(lineNumber)])
+      }
+    }
+    if (defaultRenderer) {
+      return defaultRenderer(tokens, idx, options, env, self)
+    }
+    return self.renderToken(tokens, idx, options)
+  }
+}
+
+// 为所有块级元素添加 data-source-line 属性
+const blockLevelRules = [
+  'paragraph_open',
+  'heading_open',
+  'blockquote_open',
+  'list_item_open',
+  'bullet_list_open',
+  'ordered_list_open',
+  'fence',
+  'code_block',
+  'table_open',
+  'hr',
+  'html_block',
+]
+
+blockLevelRules.forEach(rule => addSourceLineAttr(md.renderer, rule))
+
+// 特殊处理 fence 规则，确保 mermaid 代码块也有行号
 const defaultFenceRenderer = md.renderer.rules.fence
 
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {
   const token = tokens[idx]
+  const lineNumber = token.map ? token.map[0] + 1 : null
+
   if (token.info.trim() === 'mermaid') {
     const content = token.content.trim()
-    return `<div class="mermaid" data-mermaid="${encodeURIComponent(content)}">${md.utils.escapeHtml(content)}</div>`
+    const lineAttr = lineNumber ? ` data-source-line="${lineNumber}"` : ''
+    return `<div class="mermaid"${lineAttr} data-mermaid="${encodeURIComponent(content)}">${md.utils.escapeHtml(content)}</div>`
   }
+
+  // 为普通代码块的 pre 标签添加行号
   if (defaultFenceRenderer) {
-    return defaultFenceRenderer(tokens, idx, options, env, self)
+    const result = defaultFenceRenderer(tokens, idx, options, env, self)
+    if (lineNumber) {
+      return result.replace(/^<pre/, `<pre data-source-line="${lineNumber}"`)
+    }
+    return result
   }
   return self.renderToken(tokens, idx, options)
 }
