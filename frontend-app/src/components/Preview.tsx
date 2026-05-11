@@ -4,12 +4,13 @@ import { renderMarkdown } from '../utils/markdown'
 import logger from '../utils/logger'
 
 interface PreviewProps {
-  scrollRatio?: number
+  firstVisibleLine?: number
 }
 
-const Preview: React.FC<PreviewProps> = React.memo(({ scrollRatio }) => {
+const Preview: React.FC<PreviewProps> = React.memo(({ firstVisibleLine }) => {
   const { currentFile, syncScroll } = useEditorStore()
   const containerRef = useRef<HTMLDivElement>(null)
+  const lastScrollLineRef = useRef<number>(1)
 
   // 渲染 Markdown - 使用 useMemo 优化性能
   const html = useMemo(() => {
@@ -21,14 +22,42 @@ const Preview: React.FC<PreviewProps> = React.memo(({ scrollRatio }) => {
     }
   }, [currentFile.content])
 
-  // 同步滚动
+  // 找到最接近目标行号的元素
+  const findClosestElement = useCallback((targetLine: number): Element | null => {
+    if (!containerRef.current) return null
+    
+    const elements = containerRef.current.querySelectorAll('[data-source-line]')
+    if (elements.length === 0) return null
+    
+    let closestElement: Element | null = null
+    let closestDiff = Infinity
+    
+    elements.forEach((el) => {
+      const line = parseInt(el.getAttribute('data-source-line') || '0', 10)
+      if (line > 0 && line <= targetLine) {
+        const diff = targetLine - line
+        if (diff < closestDiff) {
+          closestDiff = diff
+          closestElement = el
+        }
+      }
+    })
+    
+    return closestElement || elements[0]
+  }, [])
+
+  // 同步滚动 - 基于行号映射
   useEffect(() => {
-    if (syncScroll && scrollRatio !== undefined && containerRef.current) {
-      const container = containerRef.current
-      const maxScroll = container.scrollHeight - container.clientHeight
-      container.scrollTop = maxScroll * scrollRatio
+    if (!syncScroll || firstVisibleLine === undefined || !containerRef.current) return
+    
+    if (firstVisibleLine === lastScrollLineRef.current) return
+    lastScrollLineRef.current = firstVisibleLine
+    
+    const targetElement = findClosestElement(firstVisibleLine)
+    if (targetElement) {
+      targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
-  }, [scrollRatio, syncScroll])
+  }, [firstVisibleLine, syncScroll, findClosestElement])
 
   // KaTeX 渲染
   const renderKatex = useCallback(async () => {

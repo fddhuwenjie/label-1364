@@ -21,18 +21,51 @@ const md = new MarkdownIt({
   },
 })
 
-// Mermaid 支持 - 检测 mermaid 代码块
+// 为块级元素添加 data-source-line 属性
+function addSourceLineAttr(renderer: typeof md.renderer, ruleName: string) {
+  const defaultRule = renderer.rules[ruleName]
+  renderer.rules[ruleName] = (tokens, idx, options, env, self) => {
+    const token = tokens[idx]
+    if (token.map && token.map.length > 0) {
+      token.attrSet('data-source-line', String(token.map[0] + 1))
+    }
+    if (defaultRule) {
+      return defaultRule(tokens, idx, options, env, self)
+    }
+    return self.renderToken(tokens, idx, options)
+  }
+}
+
+// 为各种块级元素添加行号属性
+addSourceLineAttr(md.renderer, 'heading_open')
+addSourceLineAttr(md.renderer, 'paragraph_open')
+addSourceLineAttr(md.renderer, 'blockquote_open')
+addSourceLineAttr(md.renderer, 'bullet_list_open')
+addSourceLineAttr(md.renderer, 'ordered_list_open')
+addSourceLineAttr(md.renderer, 'list_item_open')
+addSourceLineAttr(md.renderer, 'table_open')
+addSourceLineAttr(md.renderer, 'hr')
+addSourceLineAttr(md.renderer, 'html_block')
+
+// Mermaid 支持 - 检测 mermaid 代码块，并为代码块添加 data-source-line 属性
 const defaultFenceRenderer = md.renderer.rules.fence
 
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {
   const token = tokens[idx]
+  const sourceLineAttr = token.map && token.map.length > 0 
+    ? `data-source-line="${token.map[0] + 1}"` 
+    : ''
+  
   if (token.info.trim() === 'mermaid') {
     const content = token.content.trim()
-    return `<div class="mermaid" data-mermaid="${encodeURIComponent(content)}">${md.utils.escapeHtml(content)}</div>`
+    return `<div class="mermaid" ${sourceLineAttr} data-mermaid="${encodeURIComponent(content)}">${md.utils.escapeHtml(content)}</div>`
   }
+  
   if (defaultFenceRenderer) {
-    return defaultFenceRenderer(tokens, idx, options, env, self)
+    const result = defaultFenceRenderer(tokens, idx, options, env, self)
+    return result.replace(/^<pre/, `<pre ${sourceLineAttr}`)
   }
+  
   return self.renderToken(tokens, idx, options)
 }
 
