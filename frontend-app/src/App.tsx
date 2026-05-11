@@ -11,12 +11,11 @@ const App: React.FC = () => {
   
   // 初始化 Electron 菜单监听
   useElectronMenu()
-  const [scrollRatio, setScrollRatio] = useState(0)
+  const [firstVisibleLine, setFirstVisibleLine] = useState(1)
 
   // 处理编辑器滚动
-  const handleEditorScroll = useCallback((scrollTop: number, scrollHeight: number) => {
-    const ratio = scrollTop / Math.max(scrollHeight - window.innerHeight, 1)
-    setScrollRatio(Math.min(Math.max(ratio, 0), 1))
+  const handleEditorScroll = useCallback((lineNumber: number) => {
+    setFirstVisibleLine(lineNumber)
   }, [])
 
   return (
@@ -29,7 +28,7 @@ const App: React.FC = () => {
         )}
         
         {(viewMode === 'split' || viewMode === 'preview') && (
-          <Preview scrollRatio={scrollRatio} />
+          <Preview firstVisibleLine={firstVisibleLine} />
         )}
       </main>
       

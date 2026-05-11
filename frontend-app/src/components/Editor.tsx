@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useMemo, useRef } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
@@ -7,10 +7,11 @@ import { useEditorStore } from '../stores/editorStore'
 import logger from '../utils/logger'
 
 interface EditorProps {
-  onScroll?: (scrollTop: number, scrollHeight: number) => void
+  onScroll?: (firstVisibleLine: number) => void
 }
 
 const Editor: React.FC<EditorProps> = React.memo(({ onScroll }) => {
+  const editorViewRef = useRef<EditorView | null>(null)
   const {
     currentFile,
     isDarkMode,
@@ -131,10 +132,12 @@ const Editor: React.FC<EditorProps> = React.memo(({ onScroll }) => {
   const scrollHandler = useMemo(
     () =>
       EditorView.domEventHandlers({
-        scroll: (event) => {
+        scroll: (_event, view) => {
           if (onScroll) {
-            const target = event.target as HTMLElement
-            onScroll(target.scrollTop, target.scrollHeight)
+            editorViewRef.current = view
+            const viewport = view.viewport
+            const firstVisibleLine = view.state.doc.lineAt(viewport.from).number
+            onScroll(firstVisibleLine)
           }
         },
       }),
